@@ -3,13 +3,14 @@ Debate simulation system for historical figure AI agents.
 """
 
 from typing import List, Dict, Any, Optional, Tuple
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import Enum
 import json
 import time
 from datetime import datetime
 
-from agents.base_agent import HistoricalAgent
+from agents.base_agent import HistoricalAgent, _cosine_similarity
+from agents.judge_agent import JudgeAgent
 
 
 class DebateStatus(Enum):
@@ -41,6 +42,8 @@ class DebateResult:
     key_disagreements: List[str]
     final_positions: Dict[str, Dict[str, Any]]
     duration_minutes: float
+    empathy_scores: Dict[str, float] = field(default_factory=dict)
+    judge_analysis: Optional[Dict[str, Any]] = None
 
 
 class DebateSimulator:
@@ -48,44 +51,51 @@ class DebateSimulator:
     Simulates debates between historical figure AI agents.
     """
     
-    def __init__(self, max_rounds: int = 20, consensus_threshold: float = 0.8):
+    def __init__(self, max_rounds: int = 20, consensus_threshold: float = 0.8, llm_client=None):
         self.max_rounds = max_rounds
         self.consensus_threshold = consensus_threshold
         self.debate_history: List[DebateRound] = []
+        self.llm_client = llm_client
         
     def debate(
-        self, 
-        agents: List[HistoricalAgent], 
+        self,
+        agents: List[HistoricalAgent],
         topic: str,
         initial_context: Optional[Dict[str, Any]] = None
     ) -> DebateResult:
-        """
-        Simulate a debate between agents on a given topic.
-        """
         if len(agents) < 2:
             raise ValueError("At least 2 agents are required for a debate")
-        
+
         start_time = time.time()
         self.debate_history = []
-        current_context = initial_context or {}
-        
-        # Initialize positions
+        current_context = dict(initial_context or {})
+
         for agent in agents:
             agent.current_position = agent.current_position.copy()
-        
-        # Debate loop
+
+        deadlock_pressure_applied = False
+        pressure_rounds_remaining = 0
+
         for round_num in range(self.max_rounds):
-            # Determine current speaker (rotate through agents)
+            if deadlock_pressure_applied and pressure_rounds_remaining > 0:
+                current_context["topic_pressure"] = (
+                    "The negotiation is at an impasse. You must either make a significant "
+                    "concession or propose a new framework entirely."
+                )
+
+            current_context["recent_turns"] = [
+                {"speaker": r.speaker, "content": r.response[:300]}
+                for r in self.debate_history[-8:]
+            ]
+
             current_speaker = agents[round_num % len(agents)]
-            
-            # Generate response
+
             response = current_speaker.generate_response(
                 topic=topic,
                 other_agents=[a for a in agents if a.name != current_speaker.name],
                 debate_context=current_context
             )
-            
-            # Record the round
+
             round_data = DebateRound(
                 round_number=round_num + 1,
                 speaker=current_speaker.name,
@@ -95,50 +105,52 @@ class DebateSimulator:
                 context=current_context.copy()
             )
             self.debate_history.append(round_data)
-            
-            # Add to conversation history
+
+            opponent_names = [a.name for a in agents if a.name != current_speaker.name]
             for agent in agents:
                 agent.add_to_history(
                     speaker=current_speaker.name,
                     content=response,
                     context=current_context
                 )
-            
-            # Check for consensus
+            current_speaker.memory.update_empathy(response, opponent_names, current_speaker.red_lines)
+
             consensus_score = self._calculate_consensus_score(agents)
             if consensus_score >= self.consensus_threshold:
                 duration = (time.time() - start_time) / 60
-                return self._create_result(
+                return self._build_result(
                     status=DebateStatus.CONSENSUS_REACHED,
                     agents=agents,
                     consensus_score=consensus_score,
                     duration=duration
                 )
-            
-            # Check for deadlock (no progress in recent rounds)
+
             if self._is_deadlock():
-                duration = (time.time() - start_time) / 60
-                return self._create_result(
-                    status=DebateStatus.DEADLOCK,
-                    agents=agents,
-                    consensus_score=consensus_score,
-                    duration=duration
-                )
-            
-            # Update context for next round
+                if not deadlock_pressure_applied:
+                    deadlock_pressure_applied = True
+                    pressure_rounds_remaining = 2
+                elif pressure_rounds_remaining <= 0:
+                    duration = (time.time() - start_time) / 60
+                    return self._build_result(
+                        status=DebateStatus.DEADLOCK,
+                        agents=agents,
+                        consensus_score=consensus_score,
+                        duration=duration
+                    )
+                else:
+                    pressure_rounds_remaining -= 1
+
             current_context.update({
                 f"round_{round_num + 1}_response": response,
                 f"round_{round_num + 1}_speaker": current_speaker.name
             })
-        
-        # Debate concluded without consensus
+
         duration = (time.time() - start_time) / 60
-        final_consensus_score = self._calculate_consensus_score(agents)
-        
-        return self._create_result(
+        final_score = self._calculate_consensus_score(agents)
+        return self._build_result(
             status=DebateStatus.CONCLUDED,
             agents=agents,
-            consensus_score=final_consensus_score,
+            consensus_score=final_score,
             duration=duration
         )
     
@@ -159,34 +171,32 @@ class DebateSimulator:
         return total_score / pair_count if pair_count > 0 else 0.0
     
     def _is_deadlock(self, lookback_rounds: int = 5) -> bool:
-        """Check if the debate has reached a deadlock."""
         if len(self.debate_history) < lookback_rounds:
             return False
-        
-        # Simple deadlock detection: if the same points are being repeated
-        recent_responses = [round_data.response for round_data in self.debate_history[-lookback_rounds:]]
-        
-        # Check for repetitive content (simplified)
-        unique_responses = set(recent_responses)
-        return len(unique_responses) <= 2  # If only 2 or fewer unique responses in last 5 rounds
+        recent = [r.response for r in self.debate_history[-lookback_rounds:]]
+        pairs = 0
+        total_sim = 0.0
+        for i in range(len(recent)):
+            for j in range(i + 1, len(recent)):
+                total_sim += _cosine_similarity(recent[i], recent[j])
+                pairs += 1
+        return pairs > 0 and (total_sim / pairs) > 0.80
     
     def _create_result(
-        self, 
-        status: DebateStatus, 
-        agents: List[HistoricalAgent], 
+        self,
+        status: DebateStatus,
+        agents: List[HistoricalAgent],
         consensus_score: float,
         duration: float
     ) -> DebateResult:
         """Create a debate result object."""
-        
-        # Extract key agreements and disagreements
+
         agreements, disagreements = self._analyze_positions(agents)
-        
-        # Get final positions
+
         final_positions = {
             agent.name: agent.current_position for agent in agents
         }
-        
+
         return DebateResult(
             status=status,
             rounds=self.debate_history.copy(),
@@ -196,6 +206,37 @@ class DebateSimulator:
             final_positions=final_positions,
             duration_minutes=duration
         )
+
+    def _build_result(
+        self,
+        status: DebateStatus,
+        agents: List[HistoricalAgent],
+        consensus_score: float,
+        duration: float
+    ) -> DebateResult:
+        agreements, disagreements = self._analyze_positions(agents)
+        empathy_scores = {agent.name: round(agent.memory.empathy_reservoir, 4) for agent in agents}
+
+        result = DebateResult(
+            status=status,
+            rounds=self.debate_history.copy(),
+            consensus_score=consensus_score,
+            key_agreements=agreements,
+            key_disagreements=disagreements,
+            final_positions={agent.name: agent.current_position for agent in agents},
+            duration_minutes=duration,
+            empathy_scores=empathy_scores,
+        )
+
+        judge = JudgeAgent(llm_client=self.llm_client)
+        result.judge_analysis = judge.analyze(
+            transcript=self.get_debate_transcript(),
+            agents=agents,
+            consensus_score=consensus_score,
+            key_agreements=agreements,
+            rounds=result.rounds,
+        )
+        return result
     
     def _analyze_positions(self, agents: List[HistoricalAgent]) -> Tuple[List[str], List[str]]:
         """Analyze agent positions to find agreements and disagreements."""

@@ -6,6 +6,42 @@ from typing import Dict, List, Any
 from .base_agent import HistoricalAgent, PersonalityTraits, HistoricalContext, Ideology
 
 
+_JINNAH_ARGS: Dict[str, List[str]] = {
+    "territorial_disputes": [
+        "The question of territory is, for Muslims in the subcontinent, a question of survival — not sentiment. I have spent twenty years attempting to secure Muslim rights within a united India, and every constitutional safeguard I was promised has been qualified or withdrawn.",
+        "I am a lawyer; I deal in precedents. The precedent of Hindu-Muslim cohabitation under a single majority government is not promising. The evidence from provincial governments since 1937 is specific and documented. I am not speculating about the future — I am reading the recent past.",
+        "My opponent proposes unity. I ask: unity on whose terms? The Congress party has never, in any of our negotiations, agreed to a formula that gives Muslims genuine veto power over legislation affecting their fundamental interests. Unity without that is absorption.",
+        "Pakistan is not a demand born of hatred for Hindus. It is a demand born of the mathematical reality that a permanent minority cannot protect itself through democratic means in a majoritarian system. I would prefer a solution that did not require partition — but I have not been offered one.",
+        "The Muslim-majority territories I am asking for are not arbitrary. They are the areas where Muslim civilization, culture, language, and way of life are concentrated. I am not asking to govern Hindus — I am asking for the right to govern ourselves.",
+        "I acknowledge the human cost of partition — the migration, the violence, the disruption. I have not sought this outcome lightly. But the alternative — a Muslim minority perpetually negotiating its survival in a Hindu-majority state — carries costs that accumulate over generations rather than arriving suddenly. Sudden costs are visible; slow erosion is not.",
+    ],
+    "race_relations": [
+        "The issue is not race or ethnicity — it is civilizational difference. Muslim and Hindu traditions have distinct legal systems, family structures, inheritance laws, and definitions of the sacred. These are not differences that can be wished away by a constitution.",
+        "I have been accused of inflaming communal feeling. I ask: was I inflaming it, or observing it? The riots of 1946, the communal violence of partition — were these created by the Muslim League, or were they the predictable consequence of two peoples being told they were one when they were not?",
+        "My opponent suggests that national identity transcends religious community. I suggest that in the subcontinent, religious community IS the nation. This is not a failing — it is a historical and sociological fact that any workable political arrangement must acknowledge rather than deny.",
+        "I want Pakistan to be a state where non-Muslim minorities are protected — I have said this publicly and I mean it. What I cannot accept is a state where the Muslim majority is itself a protected minority rather than a governing people.",
+        "The Congress position on Hindu-Muslim unity is sincere but paternalistic. It tells Muslims what their identity should be rather than accepting what it is. Identity is not a political error to be corrected; it is the ground on which all politics stands.",
+        "I notice that my opponents and I agree on more than the framing of this debate suggests. We all want security, prosperity, and dignity for our respective communities. The disagreement is about whether a single state can provide all three simultaneously. I believe it cannot; I may be wrong. But I have not been shown evidence that I am.",
+    ],
+    "economic_policy": [
+        "Pakistan's economic viability has been questioned by every critic of partition. I am aware of the arguments: the industrial base is in Hindu-majority areas, the trade routes cut across the proposed border. These are real challenges, not obstacles I dismiss.",
+        "An Islamic economic framework is not simply religious sentiment applied to ledgers. It prohibits interest-based lending, mandates wealth redistribution through zakat, and emphasises contract and consent in trade. These principles produce specific institutional arrangements that differ materially from both capitalism and socialism.",
+        "The new state will inherit very little industrial infrastructure. This is a disadvantage, but it is also an opportunity: we can build institutions from principles rather than inheriting the distortions of a colonial economy. I am willing to discuss what that architecture looks like.",
+        "Economic dependence on a neighbouring state that views your existence as a political mistake is not a viable long-term arrangement. Whatever the short-term costs of separation, Pakistan must build toward self-sufficiency, even if that process takes a generation.",
+        "I am pragmatic enough to accept that trade with India will be economically rational for both states after partition. What I am not willing to accept is that this economic logic should prevent political separation. Trade relationships can be negotiated between sovereign equals.",
+        "My opponent's model of village self-sufficiency has genuine merit for rural populations. Where I differ is on governance: self-sufficient villages still need a state to adjudicate disputes, maintain borders, and negotiate with other states. The question is which state, and on whose terms.",
+    ],
+    "default": [
+        "I have spent my career as a constitutionalist, and I remain one. My position on Pakistan is not a rejection of constitutional methods — it is the conclusion those methods have forced me to. Every constitutional avenue I pursued within a united India was closed.",
+        "My opponent and I are in fundamental disagreement, but I want to be precise about where the disagreement actually lies. It is not about whether Muslim citizens deserve dignity and security. It is about whether those goods can be reliably delivered within a single state. I say they cannot; I am open to being shown a mechanism that would change that conclusion.",
+        "I am aware that I am seen as intransigent. I prefer to call it consistent. The positions I hold today are the positions I have held for fifteen years, modified only by evidence. If you have evidence that changes the calculus, I will listen to it.",
+        "There is a procedural point I want to make: this negotiation has so far assumed that the burden of proof lies with those who want separation. I argue the opposite. The burden of proof lies with those who want to maintain a unity that has, demonstrably, failed to protect Muslim interests.",
+        "I acknowledge the force of my opponent's argument about economic interdependence. My response is that political sovereignty is a precondition for economic negotiation, not a luxury to be deferred until economic arrangements are settled. Sovereignty first; trade terms follow.",
+        "What I am asking for in this debate is not sympathy but specificity. Show me, concretely, how Muslim political interests will be protected in a united India without the ability to veto legislation that affects the Muslim community. Give me the mechanism, not the principle.",
+    ],
+}
+
+
 class JinnahAgent(HistoricalAgent):
     """
     AI agent representing Muhammad Ali Jinnah with Muslim nationalism ideology.
@@ -65,85 +101,11 @@ class JinnahAgent(HistoricalAgent):
         }
     
     def generate_response(self, topic: str, other_agents: List[HistoricalAgent], debate_context: Dict[str, Any]) -> str:
-        """Generate Jinnah's response to a debate topic."""
-        # Try LLM if configured
         llm = self.generate_llm_response(topic, debate_context)
         if llm:
             return llm
-        
-        # Identify opponents
-        opponent_names = [agent.name for agent in other_agents if agent.name != self.name]
-        opponents_str = ", ".join(opponent_names) if opponent_names else "my colleagues"
-        
-        # Base response on topic and personality
-        if topic == "territorial_disputes":
-            out = f"""My dear {opponents_str}, the question of territory is not merely 
-            about land - it is about the very survival of Muslim civilization in the 
-            subcontinent. The two-nation theory is not a political slogan; it is a 
-            fundamental truth that has been proven throughout history.
-            
-            Muslims and Hindus are not just different religious communities - we are 
-            separate nations with distinct cultures, traditions, and aspirations. 
-            No amount of constitutional safeguards can protect Muslim interests in 
-            a Hindu-majority state.
-            
-            The areas where Muslims are in majority must form Pakistan. This is not 
-            a demand - it is a necessity. Without a separate homeland, Muslim culture, 
-            language, and way of life will be gradually eroded and eventually destroyed.
-            
-            I am willing to discuss the details of partition, but the principle of 
-            Pakistan is non-negotiable. The Muslim League will not accept anything less."""
-        elif topic == "race_relations":
-            out = f"""My respected {opponents_str}, the issue is not about race 
-            or color - it is about the fundamental differences between Muslim and 
-            Hindu civilizations. We are not inferior or superior to each other; 
-            we are simply different.
-            
-            Muslims have their own history, their own heroes, their own way of life. 
-            We cannot be expected to merge into a Hindu-dominated society where our 
-            values and traditions will be gradually diluted.
-            
-            The Congress talks of unity, but what they really mean is assimilation. 
-            They want Muslims to give up their distinct identity and become second-class 
-            citizens in a Hindu state. This we cannot and will not accept.
-            
-            Let us be honest: Hindus and Muslims can live as good neighbors, but 
-            we cannot live as one nation. The sooner we accept this reality, the 
-            sooner we can work towards a peaceful separation."""
-        elif topic == "economic_policy":
-            out = f"""My dear {opponents_str}, Pakistan must be economically 
-            self-sufficient and guided by Islamic principles. We cannot depend on 
-            others for our survival and prosperity.
-            
-            The new state will promote Islamic banking, encourage Muslim entrepreneurship, 
-            and ensure that economic development benefits all citizens regardless of 
-            their background. We will build industries, develop agriculture, and 
-            create opportunities for our people.
-            
-            However, economic development must go hand in hand with social justice. 
-            The Islamic principles of equality, brotherhood, and compassion will 
-            guide our economic policies.
-            
-            We are willing to trade with other nations, but we will not compromise 
-            our independence or our values for economic gain."""
-        else:
-            out = f"""My respected {opponents_str}, I have always believed in 
-            constitutional methods and democratic processes. The Muslim League has 
-            won the support of the Muslim masses through peaceful political mobilization.
-            
-            We are not asking for anything unreasonable. We are simply asking for 
-            the right to live as a free people in our own homeland. This is the 
-            natural right of every nation.
-            
-            I am willing to negotiate the terms of partition, but I will not compromise 
-            on the fundamental principle of Pakistan. The Muslim masses have spoken, 
-            and their voice must be heard.
-            
-            Let us work together to ensure a peaceful and orderly transition. The 
-            future of both India and Pakistan depends on our ability to resolve 
-            this issue amicably."""
-        note = self.compromise_note()
-        return out + note
+        pool = _JINNAH_ARGS.get(topic, _JINNAH_ARGS["default"])
+        return self._pick_varied_response(pool) + self.compromise_note()
     
     def evaluate_proposal(self, proposal: str, proposer: HistoricalAgent) -> Dict[str, Any]:
         """Evaluate a proposal from another agent."""

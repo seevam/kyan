@@ -6,6 +6,16 @@ from typing import Dict, List, Any, Optional
 from .base_agent import HistoricalAgent, PersonalityTraits, HistoricalContext, Ideology
 
 
+_DEFAULT_ARGS = [
+    "My position on this matter is rooted in the specific historical and ideological context I come from — I am not simply restating principle, I am applying it to the concrete situation before us.",
+    "I want to respond to what has actually been said in this debate, not to a caricature of it. What I heard was a genuine concern about [the topic], and I take that seriously even where I disagree with the conclusion.",
+    "The argument I find most compelling from the other side is the one about consequences. Let me engage with that directly before restating my own position.",
+    "I notice that we are talking past each other because we are using the same words to mean different things. Let me be precise about what I mean when I invoke my core principles here.",
+    "My ideology does not give me a simple answer to this question. What it gives me is a framework for asking the right questions — and the right question here is not who is right, but what outcome serves the people most affected.",
+    "I am prepared to move on this if the other side can demonstrate that their approach actually achieves the stated goal. Ideology is a tool, not a religion — I use it where it works.",
+]
+
+
 class GenericAgent(HistoricalAgent):
     """
     A generic agent implementation that can be configured for any historical figure.
@@ -28,23 +38,14 @@ class GenericAgent(HistoricalAgent):
         self.response_templates = response_templates or {}
         self.red_lines = red_lines or []
         
-    def generate_response(
-        self, 
-        topic: str, 
-        other_agents: List[HistoricalAgent],
-        debate_context: Dict[str, Any]
-    ) -> str:
-        """Generate a response based on the agent's configuration."""
-        
+    def generate_response(self, topic, other_agents, debate_context) -> str:
+        llm = self.generate_llm_response(topic, debate_context)
+        if llm:
+            return llm
         opponent_names = [agent.name for agent in other_agents if agent.name != self.name]
         opponents_str = ", ".join(opponent_names) if opponent_names else "my colleagues"
-        
-        # Use custom template if available
         if topic in self.response_templates:
-            template = self.response_templates[topic]
-            return template.format(opponents=opponents_str, name=self.name)
-        
-        # Generate default response based on personality
+            return self.response_templates[topic].format(opponents=opponents_str, name=self.name)
         return self._generate_default_response(topic, opponents_str)
     
     def evaluate_proposal(self, proposal: str, proposer: HistoricalAgent) -> Dict[str, Any]:
@@ -82,38 +83,7 @@ class GenericAgent(HistoricalAgent):
             }
     
     def _generate_default_response(self, topic: str, opponents: str) -> str:
-        """Generate a default response based on personality traits."""
-        
-        # Determine tone based on personality
-        if self.personality.assertiveness > 0.8:
-            opening = f"I, {self.name}, declare emphatically that"
-        elif self.personality.assertiveness > 0.5:
-            opening = f"My position, {opponents}, is clear:"
-        else:
-            opening = f"With respect to {opponents}, I believe that"
-        
-        # Determine cooperativeness
-        if self.personality.cooperativeness > 0.7:
-            cooperation = "We must find common ground and work together."
-        elif self.personality.cooperativeness > 0.4:
-            cooperation = "I am willing to discuss this matter."
-        else:
-            cooperation = "My position on this matter is firm."
-        
-        # Determine pragmatism vs idealism
-        if self.personality.idealism > self.personality.pragmatism:
-            approach = "We must stand firm on our principles and values."
-        else:
-            approach = "We must find practical solutions that serve our interests."
-        
-        return f"""{opening} regarding {topic}, {cooperation} {approach}
-
-This position aligns with my {self.ideology.value} ideology and reflects the 
-historical context of {self.context.time_period}. My perspective is shaped by 
-{self.context.cultural_background} and my experiences with {', '.join(self.context.major_events[:2])}.
-
-{opponents}, I invite you to consider how we might navigate these differences while 
-remaining true to our respective principles."""
+        return self._pick_varied_response(_DEFAULT_ARGS)
 
 
 def create_agent(

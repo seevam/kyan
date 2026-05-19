@@ -43,7 +43,7 @@ class handler(BaseHTTPRequestHandler):
             if n.lower() in _AGENTS
         ]
 
-        simulator = DebateSimulator(max_rounds=rounds, consensus_threshold=0.7)
+        simulator = DebateSimulator(max_rounds=rounds, consensus_threshold=0.7, llm_client=ollama_client)
         result = simulator.debate(
             agents=agents,
             topic=topic,
@@ -66,6 +66,8 @@ class handler(BaseHTTPRequestHandler):
             "disagreements": result.key_disagreements,
             "usedOllama": ollama_client is not None,
             "model": model or os.environ.get("OLLAMA_MODEL"),
+            "empathyScores": result.empathy_scores,
+            "judgeAnalysis": result.judge_analysis,
         }
         if not summary_only:
             payload["transcript"] = simulator.get_debate_transcript()
